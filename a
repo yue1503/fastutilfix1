@@ -1,0 +1,156 @@
+fastutilfix/
+├─ build.gradle
+├─ settings.gradle
+├─ gradle.properties
+├─ gradlew
+├─ gradlew.bat
+├─ gradle/
+│  └─ wrapper/
+│     ├─ gradle-wrapper.jar
+│     └─ gradle-wrapper.properties
+├─ src/
+│  └─ main/
+│     ├─ java/
+│     │  └─ com/example/fastutilfix/
+│     │     └─ FixFastutilCrashMixin.java
+│     └─ resources/
+│        ├─ META-INF/
+│        │  └─ mods.toml
+│        └─ fastutilfix.mixins.json
+└─ .github/
+   └─ workflows/
+      └─ build.yml
+rootProject.name = 'fastutilfix'
+org.gradle.jvmargs=-Xmx2G
+org.gradle.daemon=false
+plugins {
+    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+    id 'org.spongepowered.mixin' version '0.7.+'
+}
+
+group = 'com.example.fastutilfix'
+version = '1.0.0'
+archivesBaseName = 'fastutilfix'
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+}
+
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+}
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.minecraftforge.net' }
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.20.1-47.2.0'
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
+mixin {
+    add sourceSets.main, "fastutilfix.refmap.json"
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+package com.example.fastutilfix;
+
+import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Overwrite;
+
+@Mixin(value = LongOpenHashSet.class, remap = false)
+public abstract class FixFastutilCrashMixin {
+
+    /**
+     * FIX:
+     * ArrayIndexOutOfBoundsException trong shiftKeys()
+     * Bỏ logic nguy hiểm, dùng iterator remove an toàn
+     */
+    @Overwrite
+    public boolean removeIf(java.util.function.LongPredicate filter) {
+        boolean removed = false;
+        LongIterator it = ((LongOpenHashSet)(Object)this).iterator();
+        while (it.hasNext()) {
+            long k = it.nextLong();
+            if (filter.test(k)) {
+                it.remove();
+                removed = true;
+            }
+        }
+        return removed;
+    }
+}
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.example.fastutilfix",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "FixFastutilCrashMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="fastutilfix"
+version="1.0.0"
+displayName="Fastutil Crash Fix"
+description='''
+Fix ArrayIndexOutOfBoundsException in fastutil LongOpenHashSet
+'''
+
+[[dependencies.fastutilfix]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.fastutilfix]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1]"
+ordering="NONE"
+side="BOTH"
+name: Build FastutilFix Mod
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup JDK 17
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '17'
+
+    - name: Grant execute permission
+      run: chmod +x gradlew
+
+    - name: Build
+      run: ./gradlew build
+
+    - name: Upload Jar
+      uses: actions/upload-artifact@v4
+      with:
+        name: fastutilfix-jar
+        path: build/libs/*.jar
